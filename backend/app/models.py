@@ -77,3 +77,62 @@ class SensorStatus(BaseModel):
 class HealthStatus(BaseModel):
     status: Literal["ok"]
     service: Literal["airsense-backend"] = "airsense-backend"
+
+
+class PersistableReading(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    id: str = Field(description="UUID v4 identifier")
+    device_id: str = Field(description="Identifier of the device reporting the measurement")
+    mq135_adc: int = Field(ge=MQ135_MIN, le=MQ135_MAX, description="Raw ADC integer 0-1023")
+    temperature_c: float | None = Field(default=None, description="Degrees Celsius or None if DHT11 unavailable")
+    humidity_pct: float | None = Field(default=None, description="Percent RH or None if DHT11 unavailable")
+    measured_at: str = Field(description="ISO 8601 UTC timestamp")
+    received_at: str = Field(description="ISO 8601 UTC timestamp")
+    source: Literal["real"] = "real"
+    ingest_key: str = Field(description="Unique key to prevent duplicate writes on retry")
+
+
+class HistoricalReading(BaseModel):
+    id: str
+    device_id: str
+    mq135_adc: int
+    temperature_c: float | None
+    humidity_pct: float | None
+    measured_at: str
+    received_at: str
+    source: Literal["real"]
+
+
+class HistoryPageResponse(BaseModel):
+    items: list[HistoricalReading]
+    total: int
+    limit: int
+    offset: int
+    has_more: bool
+
+
+class MetricStats(BaseModel):
+    count: int
+    avg: float | None
+    min: float | None
+    max: float | None
+
+
+class HistoryStatsResponse(BaseModel):
+    device_id: str | None
+    start: str | None
+    end: str | None
+    total_readings: int
+    first_measured_at: str | None
+    last_measured_at: str | None
+    metrics: dict[str, MetricStats]
+
+
+class HistorySummaryResponse(BaseModel):
+    total_readings: int
+    devices: list[str]
+    first_measured_at: str | None
+    last_measured_at: str | None
+    latest_reading: HistoricalReading | None
+    stats: dict[str, MetricStats]

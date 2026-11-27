@@ -45,9 +45,19 @@ class ApiConfig:
 
 
 @dataclass(frozen=True)
+class DatabaseConfig:
+    path: str = "data/airsense.db"
+    default_device_id: str = "airsense-default"
+    queue_max_size: int = 5000
+    batch_size: int = 50
+    busy_timeout_ms: int = 5000
+
+
+@dataclass(frozen=True)
 class Settings:
     serial: SerialConfig
     api: ApiConfig
+    database: DatabaseConfig
 
 
 def load_settings() -> Settings:
@@ -63,5 +73,12 @@ def load_settings() -> Settings:
         api=ApiConfig(
             host=os.getenv("API_HOST", "127.0.0.1"),
             port=_int_env("API_PORT", 8000),
+        ),
+        database=DatabaseConfig(
+            path=os.getenv("DATABASE_PATH", "data/airsense.db"),
+            default_device_id=os.getenv("DEFAULT_DEVICE_ID", "airsense-default"),
+            queue_max_size=_int_env("DATABASE_QUEUE_MAX_SIZE", 5000),
+            batch_size=_int_env("DATABASE_BATCH_SIZE", 50),
+            busy_timeout_ms=_int_env("DATABASE_BUSY_TIMEOUT_MS", 5000),
         ),
     )
