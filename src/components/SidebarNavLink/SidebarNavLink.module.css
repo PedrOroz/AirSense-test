@@ -1,0 +1,24 @@
+.link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--color-forest-green);
+  text-decoration: none;
+  font-size: var(--font-body);
+}
+
+.link:hover {
+  background: var(--color-white);
+}
+
+.active {
+  background: var(--color-forest-green);
+  color: var(--color-white);
+  font-weight: 600;
+}
+
+.collapsed {
+  justify-content: center;
+}

@@ -1,0 +1,41 @@
+.shell {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.collapsed {
+  grid-template-columns: var(--sidebar-collapsed-width) minmax(0, 1fr);
+}
+
+.headerArea,
+.bannerArea {
+  grid-column: 1 / -1;
+}
+
+.sidebarArea,
+.mainArea {
+  grid-row: 3;
+  min-width: 0;
+}
+
+.mainArea {
+  padding: var(--space-5);
+  overflow-x: hidden;
+}
+
+@media (width < 768px) {
+  .shell,
+  .collapsed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sidebarArea {
+    display: none;
+  }
+
+  .mainArea {
+    padding: var(--space-4);
+  }
+}

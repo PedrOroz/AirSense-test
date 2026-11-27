@@ -1,0 +1,13 @@
+.wrapper {
+  min-width: 0;
+  padding: var(--space-4);
+  background: var(--color-white);
+  border: var(--border-thin);
+  border-radius: var(--radius-lg);
+}
+
+.canvas {
+  position: relative;
+  height: 16rem;
+  min-width: 0;
+}
