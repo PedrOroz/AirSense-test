@@ -32,7 +32,7 @@ function createAlertService(thresholds: ThresholdConfig = DEFAULT_THRESHOLDS) {
     return 'humidity'
   }
 
-  function valueFor(reading: SensorReading, sensor: SensorType): number {
+  function valueFor(reading: SensorReading, sensor: SensorType): number | null {
     if (sensor === 'MQ135') return reading.mq135
     if (sensor === 'Temperature') return reading.temperature
     return reading.humidity
@@ -54,7 +54,7 @@ function createAlertService(thresholds: ThresholdConfig = DEFAULT_THRESHOLDS) {
         const emitted: Alert[] = []
         for (const sensor of SENSOR_KEYS) {
           const value = valueFor(reading, sensor)
-          if (!Number.isFinite(value)) continue
+          if (value === null || !Number.isFinite(value)) continue
           const key = keyFor(sensor)
           const limit = thresholds[key]
           const result = classifyReading(value, limit, state[key])

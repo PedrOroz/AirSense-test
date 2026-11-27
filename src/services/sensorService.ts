@@ -5,6 +5,7 @@ import type { SensorReading } from '../types/sensor'
 import type { ServiceResult, Subscription, SubscriptionCallback } from '../types/service'
 import { simulatedDataModule } from '../simulation/simulatedDataModule'
 import type { SensorDataSource } from './sensorDataSource'
+import { createRemoteSensorSource } from './remoteSensorSource'
 import { createWebSocketSensorSource } from './websocketSensorSource'
 
 export function createSimulatedSource(): SensorDataSource {
@@ -35,6 +36,13 @@ export function createSimulatedSource(): SensorDataSource {
 export function resolveSensorSource(): SensorDataSource {
   const config = getSensorSourceConfig()
   if (config.type === 'websocket') return createWebSocketSensorSource(config.websocketUrl)
+  if (config.type === 'remote') {
+    return createRemoteSensorSource({
+      apiUrl: config.apiUrl,
+      pollIntervalMs: config.pollIntervalMs,
+      deviceId: config.deviceId,
+    })
+  }
   return createSimulatedSource()
 }
 

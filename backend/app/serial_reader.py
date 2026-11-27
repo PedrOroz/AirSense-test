@@ -80,6 +80,7 @@ class SerialReader:
         self._last_temperature: float | None = None
         self._last_humidity: float | None = None
         self._first_reading_at: datetime | None = None
+        self._device_id: str | None = None
         self._history: dict[str, deque[float]] = {
             "mq135": deque(maxlen=TREND_WINDOW),
             "temperature": deque(maxlen=TREND_WINDOW),
@@ -123,6 +124,10 @@ class SerialReader:
     def get_latest(self) -> SensorReading | None:
         with self._lock:
             return self._latest
+
+    def get_device_id(self) -> str | None:
+        with self._lock:
+            return self._device_id
 
     def get_status(self) -> tuple[ArduinoState, bool, str | None, bool]:
         with self._lock:
@@ -229,6 +234,7 @@ class SerialReader:
         except ValidationError:
             return None
 
+        self._device_id = message.device_id
         now = self._clock()
         temperature = self._optional_number(message.temperature_c, TEMPERATURE_RANGE)
         humidity = self._optional_number(message.humidity_pct, HUMIDITY_RANGE)

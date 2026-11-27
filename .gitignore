@@ -12,6 +12,10 @@ dist
 dist-ssr
 *.local
 
+# Python
+__pycache__/
+*.py[cod]
+
 # SQLite database
 backend/data/*.db*
 *.db
@@ -28,3 +32,15 @@ backend/data/*.db*
 *.njsproj
 *.sln
 *.sw?
+
+infrastructure/node_modules/
+infrastructure/cdk.out/
+infrastructure/dist/
+infrastructure/certs/*.key
+infrastructure/certs/*.csr
+infrastructure/certs/*.pem
+.env
+gateway/.venv/
+gateway/.pytest_cache/
+gateway/**/__pycache__/
+infrastructure/lambda/**/__pycache__/

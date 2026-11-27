@@ -1,0 +1,22 @@
+{
+  "name": "airsense-infrastructure",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "build": "tsc",
+    "cdk:synth": "cdk synth",
+    "cdk:diff": "cdk diff",
+    "cdk:deploy": "cdk deploy --all",
+    "cert:generate": "bash scripts/generate-iot-cert.sh"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "^2.278.0",
+    "constructs": "^10.8.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "aws-cdk": "2.1149.0",
+    "tsx": "^4.23.15",
+    "typescript": "~5.7.3"
+  }
+}

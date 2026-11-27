@@ -1,0 +1,13 @@
+{
+  "app": "npx tsx bin/airsense.ts",
+  "watch": {
+    "include": ["**"],
+    "exclude": ["README.md", "cdk*.json", "node_modules", "dist", "cdk.out"]
+  },
+  "context": {
+    "@aws-cdk/aws-lambda:recognizeLayerVersion": true,
+    "@aws-cdk/core:checkSecretUsage": true,
+    "@aws-cdk/core:defaultCrossStackReferences": "both",
+    "@aws-cdk/core:target-partitions": ["aws", "aws-cn"]
+  }
+}

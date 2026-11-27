@@ -47,7 +47,8 @@ describe('simulatedDataModule', () => {
           expect(reading.mq135).toBeGreaterThanOrEqual(100)
           expect(reading.mq135).toBeLessThanOrEqual(900)
           for (const metric of ['temperature', 'humidity'] as const) {
-            expect(Math.round(reading[metric] * 10) / 10).toBe(reading[metric])
+            const value = reading[metric]
+            expect(value === null || Math.round(value * 10) / 10 === value).toBe(true)
           }
           expect(Number.isNaN(Date.parse(reading.timestamp))).toBe(false)
           expect(['CONNECTED', 'SIMULATED', 'DISCONNECTED']).toContain(reading.connectionStatus)

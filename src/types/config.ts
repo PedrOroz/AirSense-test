@@ -35,27 +35,48 @@ export const EXPERIMENTAL_ADC_THRESHOLDS: ExperimentalThresholds = {
 export const MAX_HISTORY_SIZE = 1000
 export const DASHBOARD_CHART_SIZE = 20
 
-export type DataSourceType = 'simulated' | 'websocket'
+export type DataSourceType = 'simulated' | 'websocket' | 'remote'
 
 export const DEFAULT_WEBSOCKET_URL = 'ws://localhost:8000/ws/sensors'
+export const DEFAULT_API_URL = 'http://localhost:8001'
+export const DEFAULT_REMOTE_POLL_INTERVAL_MS = 5000
 
 export function resolveDataSourceType(value: string | undefined): DataSourceType {
-  return value === 'websocket' ? 'websocket' : 'simulated'
+  if (value === 'websocket') return 'websocket'
+  if (value === 'remote') return 'remote'
+  return 'simulated'
 }
 
 export interface SensorSourceConfig {
   type: DataSourceType
   websocketUrl: string
+  apiUrl: string
+  pollIntervalMs: number
+  deviceId?: string
+}
+
+function resolvePollIntervalMs(value: unknown): number {
+  if (typeof value !== 'string' || value.trim() === '') return DEFAULT_REMOTE_POLL_INTERVAL_MS
+  const parsed = Number(value)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_REMOTE_POLL_INTERVAL_MS
 }
 
 export function getSensorSourceConfig(): SensorSourceConfig {
   const websocketUrl = import.meta.env.VITE_WS_URL
+  const apiUrl = import.meta.env.VITE_API_URL
+  const deviceId = import.meta.env.VITE_DEVICE_ID
   return {
     type: resolveDataSourceType(import.meta.env.VITE_SENSOR_SOURCE),
     websocketUrl:
       typeof websocketUrl === 'string' && websocketUrl.trim() !== ''
         ? websocketUrl
         : DEFAULT_WEBSOCKET_URL,
+    apiUrl:
+      typeof apiUrl === 'string' && apiUrl.trim() !== ''
+        ? apiUrl.trim().replace(/\/$/, '')
+        : DEFAULT_API_URL,
+    pollIntervalMs: resolvePollIntervalMs(import.meta.env.VITE_SENSOR_POLL_INTERVAL_MS),
+    deviceId: typeof deviceId === 'string' && deviceId.trim() !== '' ? deviceId.trim() : undefined,
   }
 }
 

@@ -44,7 +44,10 @@ export function SensorProvider({ children }: { children: ReactNode }) {
       if (!result.ok) {
         setError(result.error)
         setIsLoading(false)
-        if (sourceType === 'websocket' && !sensorService.isConnected()) {
+        if (
+          (sourceType === 'websocket' || sourceType === 'remote') &&
+          !sensorService.isConnected()
+        ) {
           setConnectionStatus('DISCONNECTED')
         }
         return

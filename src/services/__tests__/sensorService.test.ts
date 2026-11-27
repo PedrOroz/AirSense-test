@@ -1,6 +1,7 @@
 import fc from 'fast-check'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { simulatedDataModule } from '../../simulation/simulatedDataModule'
+import { resolveDataSourceType } from '../../types/config'
 import type { ServiceResult } from '../../types/service'
 import type { SensorReading } from '../../types/sensor'
 import type { SensorDataSource } from '../sensorDataSource'
@@ -86,6 +87,12 @@ describe('sensorService', () => {
 
   it('defaults to the simulated source', () => {
     expect(sensorService.getSourceType()).toBe('simulated')
+  })
+
+  it('resolves the remote source type', () => {
+    expect(resolveDataSourceType('remote')).toBe('remote')
+    expect(resolveDataSourceType('websocket')).toBe('websocket')
+    expect(resolveDataSourceType(undefined)).toBe('simulated')
   })
 
   it('delegates to a configured source without changing the public contract', () => {

@@ -19,7 +19,38 @@ python3 -m pip install -r backend/requirements.txt
 ARDUINO_PORT=COM12 python3 -m uvicorn app.main:app --reload --app-dir backend
 ```
 
-Copy `.env.example` to `.env` and set `VITE_SENSOR_SOURCE=websocket` before starting Vite. `VITE_WS_URL` defaults to `ws://localhost:8000/ws/sensors`. The backend exposes `/api/health`, `/api/sensors/latest`, `/api/sensors/status`, and `/ws/sensors`. The MQ-135 is reported as a raw ADC index (0–1023); an invalid DHT11 reading stays unavailable (`null`) and is never shown as zero.
+Copy `.env.example` to `.env` and set `VITE_SENSOR_SOURCE=websocket` before starting Vite. `VITE_WS_URL` defaults to `ws://localhost:8000/ws/sensors`. `VITE_API_URL` points the Analysis history tab to the REST API (default `http://localhost:8001`). The backend exposes `/api/health`, `/api/sensors/latest`, `/api/sensors/status`, `/ws/sensors`, and the history endpoints below. The MQ-135 is reported as a raw ADC index (0–1023); it is never converted to ppm, CO₂ or AQI. The DHT11 physical integration is still pending: invalid readings stay unavailable (`null`) and are never shown as zero.
+
+## Persistent history
+
+Every valid reading received from the Arduino is stored in a local SQLite file. Simulated readings are never persisted. Records are retained indefinitely; there is no automatic or manual deletion in this phase.
+
+The database path is resolved from `DATABASE_PATH` (default `data/airsense.db`) relative to `backend/` unless it is absolute. The file persists across backend restarts. `DEFAULT_DEVICE_ID` is used when the Arduino message has no `device_id`. `DATABASE_QUEUE_MAX_SIZE`, `DATABASE_BATCH_SIZE` and `DATABASE_BUSY_TIMEOUT_MS` tune the asynchronous writer; when the queue is full the oldest pending reading is discarded and logged, and the count is exposed by `PersistenceService.discarded_readings`.
+
+Schema: `sensor_readings(id, device_id, mq135_adc, temperature_c, humidity_pct, measured_at, received_at, source, ingest_key)` with an `UNIQUE` constraint on `ingest_key` (a backend-generated UUID). `measured_at` is the UTC instant assigned by the backend when the reading arrives; the Arduino JSON has no sensor timestamp. `temperature_c` and `humidity_pct` are nullable. No event identifier is sent by the Arduino, so re-sends are not deduplicated in this phase.
+
+### History endpoints
+
+- `GET /api/history/readings?device_id=&start=&end=&metric=&limit=100&offset=0` — paginated readings (`items`, `total`, `limit`, `offset`, `has_more`). `start`/`end` are ISO 8601; `metric` is `mq135`, `temperature` or `humidity`.
+- `GET /api/history/stats?device_id=&start=&end=` — `total_readings`, first/last measurement and `avg`, `min`, `max`, `count` per metric. Null DHT11 values are excluded; without valid samples the statistics are `null`.
+- `GET /api/history/export?device_id=&start=&end=&metric=` — streaming `text/csv` download (`airsense_history.csv`) with one row per reading.
+- `GET /api/history/summary?device_id=` — totals, devices, first/last measurement, latest reading and per-metric statistics.
+
+The Analysis view keeps its real-time charts unchanged and adds a separate "Historial" tab for persistent queries, filters, statistics and CSV export.
+
+## AWS hosting and remote sensor source
+
+Set `VITE_SENSOR_SOURCE=remote` to make the SPA poll `GET /readings/latest` on API Gateway every `VITE_SENSOR_POLL_INTERVAL_MS` milliseconds (default `5000`). `VITE_API_URL` is the API Gateway base URL and `VITE_DEVICE_ID` selects the device. Simulated and WebSocket modes remain unchanged.
+
+The `AirsenseFrontendStack` CDK stack uploads `dist/` to a versioned private S3 bucket, serves it through CloudFront with origin access control, redirects HTTP to HTTPS, maps 403/404 responses to `/index.html` for SPA routes, and invalidates `/*` on every deployment. No custom domain is used.
+
+```bash
+VITE_SENSOR_SOURCE=remote VITE_API_URL=https://7isjnpp1c0.execute-api.us-east-1.amazonaws.com npm run build
+cd infrastructure
+AWS_PROFILE=airsense AWS_DEFAULT_REGION=us-east-1 npx cdk deploy AirsenseFrontendStack --require-approval never
+```
+
+Deploying the frontend stack also adds its exact CloudFront domain to the API CORS allowlist; redeploy `AirsenseApiStack` after the first frontend deployment.
 
 ---
 

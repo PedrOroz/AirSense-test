@@ -72,14 +72,14 @@ export function DashboardView() {
         />
         <MetricCard
           label="Temperatura"
-          value={latestReading.temperature}
+          value={latestReading.temperature ?? 'N/D'}
           unit="°C"
           severity={currentSeverity('Temperature', alerts)}
           trend={latestReading.trends.temperature}
         />
         <MetricCard
           label="Humedad"
-          value={latestReading.humidity}
+          value={latestReading.humidity ?? 'N/D'}
           unit="%"
           severity={currentSeverity('Humidity', alerts)}
           trend={latestReading.trends.humidity}
