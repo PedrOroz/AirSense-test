@@ -23,6 +23,15 @@ export interface FallbackResponse {
   responseText: string
 }
 
+export interface ChatHistoryEntry {
+  role: MessageAuthor
+  text: string
+}
+
 export interface ChatServiceAdapter {
-  submitMessage(text: string, context?: SensorReading | null): Promise<ServiceResult<ChatMessage>>
+  submitMessage(
+    text: string,
+    context?: SensorReading | null,
+    history?: ChatHistoryEntry[],
+  ): Promise<ServiceResult<ChatMessage>>
 }

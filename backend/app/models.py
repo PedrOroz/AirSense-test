@@ -79,6 +79,25 @@ class HealthStatus(BaseModel):
     service: Literal["airsense-backend"] = "airsense-backend"
 
 
+class ChatHistoryEntry(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    role: Literal["user", "assistant"]
+    text: str = Field(min_length=1, max_length=4000)
+
+
+class ChatRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    message: str = Field(min_length=1, max_length=4000)
+    history: list[ChatHistoryEntry] = Field(default_factory=list, max_length=20)
+    device_id: str | None = Field(default=None, max_length=128)
+
+
+class ChatResponse(BaseModel):
+    reply: str
+
+
 class PersistableReading(BaseModel):
     model_config = {"extra": "forbid"}
 

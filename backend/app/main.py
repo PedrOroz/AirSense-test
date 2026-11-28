@@ -10,10 +10,17 @@ from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 
+from gateway.config import GatewayConfig
+from gateway.models import ReadingPayload
+from gateway.mqtt_publisher import MqttPublisher
+
+from .chat_service import ChatError, ChatService
 from .config import Settings, load_settings
 from .models import (
     ArduinoStatus,
     BackendStatus,
+    ChatRequest,
+    ChatResponse,
     HealthStatus,
     HistoryPageResponse,
     HistoryStatsResponse,
@@ -66,6 +73,31 @@ class ReadingHub:
             self._clients.discard(client)
 
 
+def build_mqtt_publisher(settings: Settings) -> MqttPublisher | None:
+    if not settings.iot.enabled:
+        return None
+    gateway_config = GatewayConfig(
+        arduino_port=settings.serial.port,
+        baudrate=settings.serial.baudrate,
+        read_timeout_seconds=settings.serial.read_timeout_seconds,
+        reconnect_delay_seconds=settings.serial.reconnect_delay_seconds,
+        iot_endpoint=settings.iot.endpoint,
+        iot_port=settings.iot.port,
+        iot_topic=settings.iot.topic,
+        client_id=settings.iot.client_id,
+        cert_path=settings.iot.cert_path,
+        key_path=settings.iot.key_path,
+        ca_path=settings.iot.ca_path,
+        default_device_id=settings.database.default_device_id,
+        queue_max_size=settings.iot.queue_max_size,
+        publish_qos=settings.iot.qos,
+        mqtt_reconnect_min_delay_seconds=settings.iot.reconnect_min_delay_seconds,
+        mqtt_reconnect_max_delay_seconds=settings.iot.reconnect_max_delay_seconds,
+        log_level="INFO",
+    )
+    return MqttPublisher(gateway_config)
+
+
 def build_status(reader: SerialReader, settings: Settings) -> SensorStatus:
     state, serial_open, last_timestamp, stale = reader.get_status()
     return SensorStatus(
@@ -84,24 +116,40 @@ HistoryMetric = Literal["mq135", "temperature", "humidity"]
 settings = load_settings()
 hub = ReadingHub()
 persistence = PersistenceService(settings.database)
+chat = ChatService(settings.chat.api_url, settings.chat.timeout_seconds)
+mqtt_publisher = build_mqtt_publisher(settings)
 
 
 def on_reading(reading: SensorReading) -> None:
     hub.publish(reading)
-    device_id = reader.get_device_id() or settings.database.default_device_id
-    app.state.persistence.enqueue(
-        PersistableReading(
-            id=str(uuid.uuid4()),
-            device_id=device_id,
-            mq135_adc=reading.mq135,
-            temperature_c=reading.temperature,
-            humidity_pct=reading.humidity,
-            measured_at=reading.timestamp,
-            received_at=reading.timestamp,
-            source="real",
-            ingest_key=str(uuid.uuid4()),
-        )
+    device_id = settings.database.default_device_id
+    persistable = PersistableReading(
+        id=str(uuid.uuid4()),
+        device_id=device_id,
+        mq135_adc=reading.mq135,
+        temperature_c=reading.temperature,
+        humidity_pct=reading.humidity,
+        measured_at=reading.timestamp,
+        received_at=reading.timestamp,
+        source="real",
+        ingest_key=str(uuid.uuid4()),
     )
+    app.state.persistence.enqueue(persistable)
+    publisher = getattr(app.state, "mqtt_publisher", None)
+    if publisher is not None:
+        publisher.enqueue(
+            ReadingPayload(
+                id=persistable.id,
+                device_id=persistable.device_id,
+                mq135_adc=persistable.mq135_adc,
+                temperature_c=persistable.temperature_c,
+                humidity_pct=persistable.humidity_pct,
+                measured_at=persistable.measured_at,
+                received_at=persistable.received_at,
+                source="physical",
+                ingest_key=persistable.ingest_key,
+            )
+        )
 
 
 reader = SerialReader(settings.serial, on_reading)
@@ -111,11 +159,16 @@ reader = SerialReader(settings.serial, on_reading)
 async def lifespan(app: FastAPI):
     hub.attach(asyncio.get_running_loop())
     app.state.persistence.start()
+    publisher = getattr(app.state, "mqtt_publisher", None)
+    if publisher is not None:
+        publisher.start()
     app.state.reader.start()
     try:
         yield
     finally:
         app.state.reader.stop()
+        if publisher is not None:
+            publisher.stop()
         app.state.persistence.stop()
         hub.clear()
 
@@ -137,6 +190,8 @@ app.state.settings = settings
 app.state.hub = hub
 app.state.reader = reader
 app.state.persistence = persistence
+app.state.chat = chat
+app.state.mqtt_publisher = mqtt_publisher
 
 
 def history_filters(
@@ -176,6 +231,22 @@ def latest(request: Request):
 @app.get("/api/sensors/status", response_model=SensorStatus)
 def status(request: Request) -> SensorStatus:
     return build_status(request.app.state.reader, request.app.state.settings)
+
+
+@app.post("/api/chat", response_model=ChatResponse)
+async def chat_message(request: Request, payload: ChatRequest) -> ChatResponse | JSONResponse:
+    service: ChatService = request.app.state.chat
+    try:
+        return await service.ask(
+            payload.message,
+            [entry.model_dump() for entry in payload.history],
+            payload.device_id,
+        )
+    except ChatError as exc:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"code": exc.code, "detail": exc.message},
+        )
 
 
 @app.get("/api/history/readings", response_model=HistoryPageResponse)

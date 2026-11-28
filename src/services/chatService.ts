@@ -1,5 +1,6 @@
 import { FALLBACK_RESPONSE, RESPONSE_TEMPLATES } from '../constants/chatTemplates'
-import type { ChatMessage, FallbackResponse, ResponseTemplate } from '../types/chat'
+import { getChatSourceConfig } from '../types/config'
+import type { ChatHistoryEntry, ChatMessage, FallbackResponse, ResponseTemplate } from '../types/chat'
 import type { SensorReading } from '../types/sensor'
 import type { ServiceResult } from '../types/service'
 
@@ -25,12 +26,13 @@ export function matchTemplate(
   return best ?? FALLBACK_RESPONSE
 }
 
-/** Demo chat adapter: resolves a predefined answer after a short delay. */
-export async function submitMessage(
+export async function submitLocalMessage(
   text: string,
   context?: SensorReading | null,
+  history?: ChatHistoryEntry[],
 ): Promise<ServiceResult<ChatMessage>> {
   void context
+  void history
   try {
     const matched = matchTemplate(text, RESPONSE_TEMPLATES)
     await new Promise<void>((resolve) => setTimeout(resolve, CHAT_RESPONSE_DELAY_MS))
@@ -44,9 +46,78 @@ export async function submitMessage(
   } catch (cause) {
     return {
       ok: false,
-      error: { code: 'CHAT_MATCH_ERROR', message: 'Failed to prepare a response', cause },
+      error: { code: 'CHAT_MATCH_ERROR', message: 'No se pudo preparar la respuesta', cause },
     }
   }
 }
 
-export const chatService = { matchTemplate, submitMessage }
+function remoteErrorMessage(status: number): string {
+  if (status === 429) return 'El asistente está saturado. Espera un momento y vuelve a intentarlo.'
+  if (status >= 500) return 'El asistente no está disponible en este momento.'
+  return 'No se pudo obtener una respuesta del asistente.'
+}
+
+export function createRemoteChatSubmitter(
+  baseUrl: string,
+  fetcher: typeof fetch = fetch,
+): (text: string, history?: ChatHistoryEntry[]) => Promise<ServiceResult<ChatMessage>> {
+  const endpoint = `${baseUrl.replace(/\/$/, '')}/chat`
+  return async (text, history = []) => {
+    try {
+      const response = await fetcher(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: text,
+          history: history.slice(-10),
+        }),
+      })
+      if (!response.ok) {
+        return {
+          ok: false,
+          error: { code: `HTTP_${response.status}`, message: remoteErrorMessage(response.status) },
+        }
+      }
+      const payload: unknown = await response.json()
+      const reply = typeof payload === 'object' && payload !== null ? (payload as { reply?: unknown }).reply : undefined
+      if (typeof reply !== 'string' || reply.trim() === '') {
+        return {
+          ok: false,
+          error: { code: 'CHAT_INVALID_RESPONSE', message: 'El asistente devolvió una respuesta inesperada.' },
+        }
+      }
+      return {
+        ok: true,
+        data: {
+          id: `message-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          author: 'assistant',
+          text: reply.trim(),
+          timestamp: new Date().toISOString(),
+        },
+      }
+    } catch (cause) {
+      return {
+        ok: false,
+        error: {
+          code: 'CHAT_REQUEST_ERROR',
+          message: 'No se pudo conectar con el asistente.',
+          cause,
+        },
+      }
+    }
+  }
+}
+
+const chatConfig = getChatSourceConfig()
+const submitRemoteMessage = createRemoteChatSubmitter(chatConfig.apiUrl)
+
+export async function submitMessage(
+  text: string,
+  context?: SensorReading | null,
+  history?: ChatHistoryEntry[],
+): Promise<ServiceResult<ChatMessage>> {
+  if (chatConfig.type === 'remote') return submitRemoteMessage(text, history)
+  return submitLocalMessage(text, context, history)
+}
+
+export const chatService = { matchTemplate, submitMessage, submitLocalMessage, createRemoteChatSubmitter }

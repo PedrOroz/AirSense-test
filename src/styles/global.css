@@ -93,6 +93,7 @@ input {
 .messageInputRow,
 .sensorSidePanel,
 .demoBanner,
+.chatError,
 .messageUser,
 .messageAssistant {
   padding: var(--space-3);
@@ -107,6 +108,12 @@ input {
 }
 
 .demoBanner {
+  background: var(--color-warning);
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.chatError {
   background: var(--color-warning);
   color: var(--color-text);
   font-weight: 600;

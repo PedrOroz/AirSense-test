@@ -28,6 +28,18 @@ def _float_env(name: str, default: float) -> float:
         raise ValueError(f"{name} must be a number, got {raw!r}") from exc
 
 
+def _bool_env(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None or raw.strip() == "":
+        return default
+    value = raw.strip().lower()
+    if value in ("1", "true", "yes", "on"):
+        return True
+    if value in ("0", "false", "no", "off"):
+        return False
+    raise ValueError(f"{name} must be a boolean, got {raw!r}")
+
+
 @dataclass(frozen=True)
 class SerialConfig:
     port: str
@@ -54,13 +66,54 @@ class DatabaseConfig:
 
 
 @dataclass(frozen=True)
+class ChatConfig:
+    api_url: str | None = None
+    timeout_seconds: float = 30.0
+
+
+@dataclass(frozen=True)
+class IotConfig:
+    enabled: bool = False
+    endpoint: str = ""
+    port: int = 8883
+    topic: str = ""
+    client_id: str = ""
+    cert_path: str = ""
+    key_path: str = ""
+    ca_path: str = ""
+    qos: int = 1
+    queue_max_size: int = 100
+    reconnect_min_delay_seconds: int = 1
+    reconnect_max_delay_seconds: int = 60
+
+
+@dataclass(frozen=True)
 class Settings:
     serial: SerialConfig
     api: ApiConfig
     database: DatabaseConfig
+    chat: ChatConfig
+    iot: IotConfig
 
 
 def load_settings() -> Settings:
+    iot = IotConfig(
+        enabled=_bool_env("IOT_PUBLISH_ENABLED", False),
+        endpoint=(os.getenv("IOT_ENDPOINT") or "").strip(),
+        port=_int_env("IOT_PORT", 8883),
+        topic=(os.getenv("IOT_TOPIC") or f"airsense/measurements/{os.getenv('DEFAULT_DEVICE_ID', 'airsense-default')}").strip(),
+        client_id=(os.getenv("IOT_CLIENT_ID") or os.getenv("DEFAULT_DEVICE_ID") or "airsense-default").strip(),
+        cert_path=(os.getenv("IOT_CERT_PATH") or "").strip(),
+        key_path=(os.getenv("IOT_KEY_PATH") or "").strip(),
+        ca_path=(os.getenv("IOT_CA_PATH") or "").strip(),
+        qos=_int_env("IOT_QOS", 1),
+        queue_max_size=_int_env("IOT_QUEUE_MAX_SIZE", 100),
+        reconnect_min_delay_seconds=_int_env("MQTT_RECONNECT_MIN_DELAY_SECONDS", 1),
+        reconnect_max_delay_seconds=_int_env("MQTT_RECONNECT_MAX_DELAY_SECONDS", 60),
+    )
+    if iot.enabled and not all((iot.endpoint, iot.cert_path, iot.key_path, iot.ca_path)):
+        raise ValueError("IOT_ENDPOINT, IOT_CERT_PATH, IOT_KEY_PATH and IOT_CA_PATH are required when IOT_PUBLISH_ENABLED is true")
+
     return Settings(
         serial=SerialConfig(
             port=os.getenv("ARDUINO_PORT", "COM12"),
@@ -81,4 +134,9 @@ def load_settings() -> Settings:
             batch_size=_int_env("DATABASE_BATCH_SIZE", 50),
             busy_timeout_ms=_int_env("DATABASE_BUSY_TIMEOUT_MS", 5000),
         ),
+        chat=ChatConfig(
+            api_url=(os.getenv("CHAT_API_URL") or "").strip() or None,
+            timeout_seconds=_float_env("CHAT_TIMEOUT_SECONDS", 30.0),
+        ),
+        iot=iot,
     )

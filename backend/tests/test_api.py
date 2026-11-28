@@ -44,10 +44,39 @@ class StubReader:
     def get_status(self) -> tuple:
         return self.status_tuple
 
+    def get_device_id(self) -> str | None:
+        return "airsense-test"
+
+
+class StubPublisher:
+    def __init__(self) -> None:
+        self.started = False
+        self.stopped = False
+        self.enqueued: list = []
+
+    def start(self) -> None:
+        self.started = True
+
+    def stop(self) -> None:
+        self.stopped = True
+
+    def enqueue(self, payload) -> None:
+        self.enqueued.append(payload)
+
+
+class StubPersistence:
+    def __init__(self) -> None:
+        self.enqueued: list = []
+
+    def enqueue(self, reading) -> None:
+        self.enqueued.append(reading)
+
 
 @pytest.fixture
 def client_factory():
     created: list[tuple[TestClient, StubReader]] = []
+    previous_publisher = app.state.mqtt_publisher
+    app.state.mqtt_publisher = StubPublisher()
 
     def make(stub: StubReader | None = None) -> tuple[TestClient, StubReader]:
         main_module.app.state.hub.clear()
@@ -62,6 +91,7 @@ def client_factory():
     for client, _ in created:
         client.close()
     app.state.reader = main_module.reader
+    app.state.mqtt_publisher = previous_publisher
     main_module.app.state.hub.clear()
 
 
@@ -159,7 +189,32 @@ def test_websocket_broadcast(client_factory) -> None:
 
 def test_lifespan_starts_and_stops_reader(client_factory) -> None:
     client, stub = client_factory()
+    publisher = app.state.mqtt_publisher
     with client:
         assert stub.started is True
         assert stub.stopped is False
+        assert publisher.started is True
+        assert publisher.stopped is False
     assert stub.stopped is True
+    assert publisher.stopped is True
+
+
+def test_on_reading_enqueues_mqtt_payload(client_factory) -> None:
+    _client, _ = client_factory(StubReader(reading=SAMPLE))
+    previous_persistence = app.state.persistence
+    persistence = StubPersistence()
+    app.state.persistence = persistence
+    try:
+        main_module.on_reading(SAMPLE)
+    finally:
+        app.state.persistence = previous_persistence
+
+    assert len(persistence.enqueued) == 1
+    publisher = app.state.mqtt_publisher
+    assert len(publisher.enqueued) == 1
+    stored = persistence.enqueued[0]
+    published = publisher.enqueued[0]
+    assert published.device_id == stored.device_id
+    assert published.device_id == main_module.settings.database.default_device_id
+    assert published.mq135_adc == stored.mq135_adc
+    assert published.ingest_key == stored.ingest_key

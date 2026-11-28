@@ -19,6 +19,7 @@ new AirsenseIngestStack(app, 'AirsenseIngestStack', {
 const frontendStack = new AirsenseFrontendStack(app, 'AirsenseFrontendStack');
 new AirsenseApiStack(app, 'AirsenseApiStack', {
   queryRole: iamStack.apiReadRole,
+  chatRole: iamStack.chatbotRole,
   allowedOrigins: [
     ...CORS_ALLOWED_ORIGINS,
     `https://${frontendStack.distribution.distributionDomainName}`,

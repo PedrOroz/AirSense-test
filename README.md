@@ -21,11 +21,17 @@ ARDUINO_PORT=COM12 python3 -m uvicorn app.main:app --reload --app-dir backend
 
 Copy `.env.example` to `.env` and set `VITE_SENSOR_SOURCE=websocket` before starting Vite. `VITE_WS_URL` defaults to `ws://localhost:8000/ws/sensors`. `VITE_API_URL` points the Analysis history tab to the REST API (default `http://localhost:8001`). The backend exposes `/api/health`, `/api/sensors/latest`, `/api/sensors/status`, `/ws/sensors`, and the history endpoints below. The MQ-135 is reported as a raw ADC index (0–1023); it is never converted to ppm, CO₂ or AQI. The DHT11 physical integration is still pending: invalid readings stay unavailable (`null`) and are never shown as zero.
 
+## Bedrock assistant
+
+The Assistant view uses local templates by default. Set `VITE_CHAT_SOURCE=remote`, `VITE_CHAT_API_URL` to the local backend (`http://127.0.0.1:8001/api`) and optionally `VITE_CHAT_MODEL_NAME` before starting Vite to send `POST /api/chat` to the backend. The backend forwards the message to the `airsense-chat` Lambda configured by `CHAT_API_URL` (for example `https://7isjnpp1c0.execute-api.us-east-1.amazonaws.com`) and returns its `{reply}` to the SPA. That Lambda uses Claude Haiku 4.5 on Bedrock and can call the read API tools for latest readings, history, statistics and device status. It answers from the cloud `airsense_readings` table; local Arduino readings only reach it after ingestion through the IoT/ingest path. `CHAT_API_URL` may also point to the API Gateway base URL directly if the backend proxy is not needed.
+
 ## Persistent history
 
 Every valid reading received from the Arduino is stored in a local SQLite file. Simulated readings are never persisted. Records are retained indefinitely; there is no automatic or manual deletion in this phase.
 
-The database path is resolved from `DATABASE_PATH` (default `data/airsense.db`) relative to `backend/` unless it is absolute. The file persists across backend restarts. `DEFAULT_DEVICE_ID` is used when the Arduino message has no `device_id`. `DATABASE_QUEUE_MAX_SIZE`, `DATABASE_BATCH_SIZE` and `DATABASE_BUSY_TIMEOUT_MS` tune the asynchronous writer; when the queue is full the oldest pending reading is discarded and logged, and the count is exposed by `PersistenceService.discarded_readings`.
+With `IOT_PUBLISH_ENABLED=true`, the same reading is also published over MQTT/TLS to AWS IoT Core on `IOT_TOPIC`, using the certificate and key in `IOT_CERT_PATH`/`IOT_KEY_PATH` and the root CA in `IOT_CA_PATH`. This reuses the backend's single serial connection, so the dashboard and the cloud ingestion path do not compete for the Arduino port. When publishing is disabled the backend only writes locally.
+
+The database path is resolved from `DATABASE_PATH` (default `data/airsense.db`) relative to `backend/` unless it is absolute. The file persists across backend restarts. `DEFAULT_DEVICE_ID` is the identity used for both local storage and cloud publishing, even if the Arduino message includes a `device_id`. `DATABASE_QUEUE_MAX_SIZE`, `DATABASE_BATCH_SIZE` and `DATABASE_BUSY_TIMEOUT_MS` tune the asynchronous writer; when the queue is full the oldest pending reading is discarded and logged, and the count is exposed by `PersistenceService.discarded_readings`.
 
 Schema: `sensor_readings(id, device_id, mq135_adc, temperature_c, humidity_pct, measured_at, received_at, source, ingest_key)` with an `UNIQUE` constraint on `ingest_key` (a backend-generated UUID). `measured_at` is the UTC instant assigned by the backend when the reading arrives; the Arduino JSON has no sensor timestamp. `temperature_c` and `humidity_pct` are nullable. No event identifier is sent by the Arduino, so re-sends are not deduplicated in this phase.
 

@@ -12,6 +12,7 @@ export const READINGS_TABLE_NAME = 'airsense_readings';
 export const READINGS_GSI_NAME = 'gsi1';
 export const INGEST_FUNCTION_NAME = 'airsense-ingest';
 export const API_FUNCTION_NAME = 'airsense-api-read';
+export const CHAT_FUNCTION_NAME = 'airsense-chat';
 export const IOT_RULE_NAME = 'airsense_measurement_rule';
 export const CORS_ALLOWED_ORIGINS = [
   'http://localhost',

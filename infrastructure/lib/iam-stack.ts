@@ -1,7 +1,14 @@
 import { Stack, StackProps } from 'aws-cdk-lib';
 import { aws_dynamodb as dynamodb, aws_iam as iam } from 'aws-cdk-lib';
 import { Construct } from 'constructs';
-import { BEDROCK_FOUNDATION_MODEL_ARN, BEDROCK_INFERENCE_PROFILE_ARN, ENVIRONMENT } from './config';
+import {
+  API_FUNCTION_NAME,
+  AWS_ACCOUNT,
+  AWS_REGION,
+  BEDROCK_FOUNDATION_MODEL_ARN,
+  BEDROCK_INFERENCE_PROFILE_ARN,
+  ENVIRONMENT,
+} from './config';
 
 export interface AirsenseIamStackProps extends StackProps {
   readingsTable: dynamodb.ITable;
@@ -68,6 +75,16 @@ export class AirsenseIamStack extends Stack {
         effect: iam.Effect.ALLOW,
         actions: ['bedrock:InvokeModel', 'bedrock:InvokeModelWithResponseStream'],
         resources: [BEDROCK_INFERENCE_PROFILE_ARN, BEDROCK_FOUNDATION_MODEL_ARN],
+      }),
+    );
+    this.chatbotRole.addToPrincipalPolicy(
+      new iam.PolicyStatement({
+        sid: 'InvokeQueryApi',
+        effect: iam.Effect.ALLOW,
+        actions: ['lambda:InvokeFunction'],
+        resources: [
+          `arn:aws:lambda:${AWS_REGION}:${AWS_ACCOUNT}:function:${API_FUNCTION_NAME}`,
+        ],
       }),
     );
   }

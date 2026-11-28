@@ -80,6 +80,36 @@ export function getSensorSourceConfig(): SensorSourceConfig {
   }
 }
 
+export type ChatSourceType = 'local' | 'remote'
+
+export const DEFAULT_CHAT_MODEL_NAME = 'Claude Haiku 4.5'
+
+export function resolveChatSource(value: string | undefined): ChatSourceType {
+  return value === 'remote' ? 'remote' : 'local'
+}
+
+export interface ChatSourceConfig {
+  type: ChatSourceType
+  apiUrl: string
+  modelName: string
+}
+
+export function getChatSourceConfig(): ChatSourceConfig {
+  const rawApiUrl = import.meta.env.VITE_CHAT_API_URL
+  const rawModelName = import.meta.env.VITE_CHAT_MODEL_NAME
+  return {
+    type: resolveChatSource(import.meta.env.VITE_CHAT_SOURCE),
+    apiUrl:
+      typeof rawApiUrl === 'string' && rawApiUrl.trim() !== ''
+        ? rawApiUrl.trim().replace(/\/$/, '')
+        : getSensorSourceConfig().apiUrl,
+    modelName:
+      typeof rawModelName === 'string' && rawModelName.trim() !== ''
+        ? rawModelName.trim()
+        : DEFAULT_CHAT_MODEL_NAME,
+  }
+}
+
 export type TimeWindow = '10min' | '30min' | '1hour' | 'session'
 
 export interface HistoryQuery {

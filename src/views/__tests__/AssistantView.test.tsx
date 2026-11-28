@@ -12,6 +12,27 @@ import {
 } from '../../components/SensorSidePanel/SensorSidePanel'
 import { AssistantView } from '../Assistant/AssistantView'
 
+vi.mock('../../services/chatService', () => ({
+  chatService: {
+    submitMessage: (text: string) =>
+      new Promise((resolve) => {
+        setTimeout(
+          () =>
+            resolve({
+              ok: true,
+              data: {
+                id: `assistant-${Date.now()}`,
+                author: 'assistant',
+                text: `Respuesta a ${text}`,
+                timestamp: new Date().toISOString(),
+              },
+            }),
+          400,
+        )
+      }),
+  },
+}))
+
 const THRESHOLD = 5 * 60 * 1000
 
 function sensorValue(latestReading = makeReading()): SensorContextValue {
